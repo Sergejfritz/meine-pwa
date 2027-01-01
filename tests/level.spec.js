@@ -37,14 +37,14 @@ for (const sign of [1, -1]) {
     await expect(page.locator('#calResult')).toContainText('auf 0');
     await page.clock.runFor(11000);
     await expect(page.locator('#status')).toHaveText('In Toleranz');
-    await expect(page.locator('#xBox')).toHaveAttribute('data-ton', 'dauer');
-    await expect(page.locator('#yBox')).toHaveAttribute('data-ton', 'dauer');
+    await expect(page.locator('#xBox')).toHaveAttribute('data-hz', '2400');
+    await expect(page.locator('#yBox')).toHaveAttribute('data-hz', '2400');
 
-    await page.evaluate(() => { __s.x = 0.13; }); // nur X schief → Y pulst, X nicht fertig
+    await page.evaluate(() => { __s.x = 0.13; }); // nur X schief → X tiefer, Y bleibt oben
     await page.clock.runFor(14000);
     expect(Math.abs(await num(page, '#xDeg') - 0.13)).toBeLessThan(0.0101);
-    await expect(page.locator('#xBox')).toHaveAttribute('data-ton', 'still');
-    await expect(page.locator('#yBox')).toHaveAttribute('data-ton', 'puls');
+    expect(Number(await page.getAttribute('#xBox', 'data-hz'))).toBeLessThan(1200);
+    await expect(page.locator('#yBox')).toHaveAttribute('data-hz', '2400');
   });
 }
 
@@ -83,20 +83,23 @@ test('Link aus der Dokumentation öffnet die Wasserwaage', async ({ page }) => {
   await expect(page.locator('h1')).toHaveText('Maschinenwasserwaage');
 });
 
-test('Bewegung klingt nur auf der bewegten Achse, Ruhe ist still', async ({ page }) => {
+test('Ton läuft dauernd im Wechsel X – Y und wird zur Mitte hin höher', async ({ page }) => {
   await open(page);
-  const ticks = (k) => page.getAttribute(`#${k}Box`, 'data-ticks').then(Number);
-  await page.clock.runFor(12000);
-  expect(await ticks('x')).toBe(0);
-  expect(await ticks('y')).toBe(0);
-  for (let i = 0; i < 10; i++) { await page.evaluate(() => { __s.x += 0.1; }); await page.clock.runFor(200); }
-  expect(await ticks('x')).toBeGreaterThan(2);
-  expect(await ticks('y')).toBe(0);
-  await page.clock.runFor(3000);
-  const x = await ticks('x');
-  for (let i = 0; i < 10; i++) { await page.evaluate(() => { __s.y += 0.1; }); await page.clock.runFor(200); }
-  expect(await ticks('y')).toBeGreaterThan(2);
-  expect(await ticks('x')).toBe(x);
+  const get = (k, a) => page.getAttribute(`#${k}Box`, `data-${a}`).then(Number);
+  await page.evaluate(() => { __s.ox = 0; __s.oy = 0; __s.y = 1; });
+  let last = 0;
+  for (const deg of [4, 2, 1, 0.3, 0.1, 0.03]) {
+    await page.evaluate((d) => { __s.x = -d; }, deg);
+    await page.clock.runFor(6000);
+    const hz = await get('x', 'hz');
+    expect(hz).toBeGreaterThan(last * 1.1);
+    last = hz;
+  }
+  const [x, y] = [await get('x', 'count'), await get('y', 'count')];
+  await page.clock.runFor(8000); // in Ruhe klingt es weiter, beide gleich oft
+  const [dx, dy] = [await get('x', 'count') - x, await get('y', 'count') - y];
+  expect(dx).toBeGreaterThan(3);
+  expect(Math.abs(dx - dy)).toBeLessThan(2);
 });
 
 test('Android-App: direkte Sensorwerte ergeben 0,01°-Anzeige', async ({ page }) => {

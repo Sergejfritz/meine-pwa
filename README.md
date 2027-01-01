@@ -41,7 +41,7 @@ und per **WhatsApp / Teilen** weitergeben – **auch offline**.
   Chrome/Android bzw. Safari ab iOS 18; PC: Chrome/Edge). Der erste Modell-
   Download wird danach gecacht.
 - 📐 **Maschinenwasserwaage** (`wasserwage.html`) – zwei Achsen in Grad und mm/m,
-  Ausrichten nach Gehör (Achse, Richtung, Abstand, Dauerklang wenn eben),
+  Ausrichten nach Gehör (Dauerschleife X X – Y – Pause, höher = näher an der Mitte),
   Kalibrierung auf einer 0-Platte.
   Anzeige in 0,01° nur, wenn der Browser ungerundete Sensorwerte liefert
   (iPhone/Safari). Chrome/Android rundet auf 0,1°; die App erkennt das und

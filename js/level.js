@@ -26,6 +26,16 @@ export function isCoarse(values) {
 // Punktstrichen, Skala reicht 6 Striche nach außen.
 export const REF = { span: 17, max: 6 };
 
+// Tonhöhe: 5° oder mehr = tief, zur Mitte hin immer höher. Logarithmisch, damit
+// auch Hundertstel hörbar sind (0,02° → 0,01° sind gut 3 Halbtöne). In Toleranz
+// springt der Ton auf die höchste Stufe.
+export const PITCH = { low: 300, high: 1800, ok: 2400 };
+export function pitch(deg, ok = false) {
+  if (ok) return PITCH.ok;
+  const far = Math.min(1, Math.max(0, Math.log(Math.max(Math.abs(deg), 0.01) / 0.01) / Math.log(500)));
+  return Math.round(PITCH.high * (PITCH.low / PITCH.high) ** far);
+}
+
 export const toMmPerM = (deg) => Math.tan(deg / DEG) * 1000;
 
 const mean = (list, k) => list.reduce((s, v) => s + v[k], 0) / list.length;
@@ -45,8 +55,7 @@ export class LevelFilter {
   recent(ms) {
     const end = this.s[this.s.length - 1].t;
     const r = this.s.filter((v) => v.t > end - ms);
-    const x = mean(r, 'x'), y = mean(r, 'y'), n = Math.sqrt(r.length);
-    return { x, y, n: r.length, ex: sd(r, 'x', x) / n, ey: sd(r, 'y', y) / n };
+    return { x: mean(r, 'x'), y: mean(r, 'y') };
   }
   stats() {
     if (!this.s.length) return null;

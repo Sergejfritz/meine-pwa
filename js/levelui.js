@@ -1,6 +1,6 @@
 // Wasserwage – Sensoren, Anzeige, Ton, Kalibrierung.
 import { Settings } from './store.js';
-import { tiltFromGravity, tiltFromOrientation, isCoarse, toMmPerM, REF, LevelFilter } from './level.js';
+import { tiltFromGravity, tiltFromOrientation, isCoarse, toMmPerM, pitch, REF, LevelFilter } from './level.js';
 import { DOTS, vialSvg, upright } from './vial.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,7 +34,6 @@ $('soundBtn').onclick = () => { sound = !sound; save(); showSound(); };
 function showSound() {
   $('soundBtn').textContent = sound ? '🔊' : '🔇';
   $('soundBtn').setAttribute('aria-pressed', String(sound));
-  if (!sound) stopAllSteady();
 }
 if (NATIVE) { $('backLink').classList.add('hidden'); $('coarseWarn').textContent = 'Der Sensor dieses Handys ist zu grob. Genauer als 0,1° (ca. 1,7 mm/m) geht hier nicht.'; }
 
@@ -121,14 +120,14 @@ function tick() {
     lastEvent = now;
     filter.push(now, v.x, v.y);
   } else if (now - lastEvent > 1500) {
-    filter.reset(); live = null; stopAllSteady();
+    filter.reset(); live = null;
     status('Sensor liefert keine Werte.', 'bad');
     if (calRun) calEnd('Sensor ausgefallen – bitte neu starten.');
     return;
   }
   const s = filter.stats();
   if (!s) return;
-  if (calRun) { live = null; stopAllSteady(); calTick(now, s); return; }
+  if (calRun) { live = null; calTick(now, s); return; }
 
   const x = s.x - (cal ? cal.x : 0), y = s.y - (cal ? cal.y : 0);
   const settled = mode === 'coarse' ? s.spanMs >= 1000 : s.spanMs >= 3000 && s.noise <= 0.01;
@@ -138,17 +137,20 @@ function tick() {
   const inTol = (v) => !!cal && settled && !steep &&
     Number(Math.abs(v).toFixed(mode === 'fine' ? 2 : 1)) <= Number($('tol').value);
   const okX = inTol(x), okY = inTol(y);
-  live = { ok: (axis === 'y' || okX) && (axis === 'x' || okY) };
-  const fast = filter.recent(500);
-  if (fast.n < 6) fast.ex = fast.ey = Infinity; // zu wenig Werte → noch kein Urteil
-  axisSound('x', axis !== 'y', fast.x - s.x + x, fast.ex, x, settled, okX, live.ok, now);
-  axisSound('y', axis !== 'x', fast.y - s.y + y, fast.ey, y, settled, okY, live.ok, now);
+  // In Ruhe der genaue Mittelwert, beim Verstellen die letzte halbe Sekunde
+  const v = settled ? s : filter.recent(500);
+  live = {
+    ok: (axis === 'y' || okX) && (axis === 'x' || okY),
+    x: pitch(x + v.x - s.x, okX), y: pitch(y + v.y - s.y, okY)
+  };
+  soundLoop(now, axis);
 
   const d = mode === 'fine' ? 2 : 1, dm = mode === 'fine' ? 1 : 0;
   for (const [k, v, hi, lo] of [['x', x, 'rechts hoch', 'links hoch'], ['y', y, 'oben hoch', 'unten hoch']]) {
     $(k + 'Deg').textContent = fmt(v, d) + '°';
     $(k + 'Mm').textContent = fmt(toMmPerM(v), dm) + ' mm/m';
     $(k + 'Dir').textContent = Number(v.toFixed(d)) === 0 ? 'eben' : v > 0 ? hi : lo;
+    $(k + 'Box').classList.toggle('ok', k === 'x' ? okX : okY);
   }
   drawVials(x, y, okX, okY);
 
@@ -192,7 +194,7 @@ function showCal() {
 }
 $('calBtn').onclick = () => {
   calRun = { from: performance.now() + 2500, armed: false, beat: 0 }; // Nachschwingen vom Antippen abwarten
-  stopAllSteady();
+ 
   $('calPanel').classList.remove('hidden');
   $('calBtn').classList.add('hidden');
   $('calResult').textContent = '';
@@ -226,19 +228,9 @@ function calTick(now, s) {
 }
 
 /* ===================== Ton ===================== */
-// Ausrichten ohne hinzusehen. Man hört:
-//   welche Achse   – X tief und weich, Y hell
-//   welche Seite   – Ton steigt: rechts bzw. oben hoch; Ton fällt: links bzw. unten hoch
-//   wie nah        – Takt wie beim Einparken: je näher, desto schneller
-//   wann es passt  – Achse fertig: Doppelton, dann leiser Puls; alles eben: Dauerklang
-const VOICE = {
-  x: { type: 'triangle', low: 420, high: 700, ok: 660, gain: 0.5 },
-  y: { type: 'square', low: 1400, high: 2200, ok: 990, gain: 0.13 }
-};
-const voices = {
-  x: { steady: null, fastRef: null, slowRef: null, until: 0, last: 0, ticks: 0, ok: false },
-  y: { steady: null, fastRef: null, slowRef: null, until: 0, last: 0, ticks: 0, ok: false }
-};
+// Das Handy liegt in der Maschine, man hört nur zu. Dauerschleife:
+//   X X – Y – Pause. Tief = weit weg, höher = näher an der Mitte.
+const VOICE = { x: { type: 'triangle', gain: 0.8 }, y: { type: 'square', gain: 0.35 } };
 function tone({ type = 'sine', gain = 0.35, from, to = from, ms, delay = 0 }) {
   if (!sound || !audio || document.hidden) return;
   const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay, end = t + ms / 1000;
@@ -253,77 +245,27 @@ function tone({ type = 'sine', gain = 0.35, from, to = from, ms, delay = 0 }) {
   o.start(t); o.stop(end + 0.02);
 }
 const SOUNDS = {
-  move(k, dev, delay = 0) {
-    const { type, gain, low, high } = VOICE[k];
-    tone({ type, gain, from: dev > 0 ? low : high, to: dev > 0 ? high : low, ms: 80, delay });
-  },
-  ok(k) { const f = VOICE[k].ok; tone({ from: f, ms: 90 }); tone({ from: f * 1.5, ms: 160, delay: 0.11 }); },
-  pulse(k) { tone({ from: VOICE[k].ok, ms: 60, gain: 0.15 }); },
-  lost(k) { const f = VOICE[k].ok; tone({ from: f, to: f / 2, ms: 260 }); },
+  x(hz, delay = 0) { for (const d of [0, 0.18]) tone({ ...VOICE.x, from: hz, ms: 120, delay: delay + d }); },
+  y(hz, delay = 0) { tone({ ...VOICE.y, from: hz, ms: 220, delay }); },
   count() { tone({ from: 880, ms: 35, gain: 0.15 }); },
   bad() { tone({ type: 'sawtooth', from: 260, to: 180, ms: 300, gain: 0.25 }); },
   done() { [660, 880, 1320].forEach((f, i) => tone({ from: f, ms: i === 2 ? 350 : 110, delay: i * 0.13 })); }
 };
-let lastTick = 0;
-
-// slow = ruhiger Mittelwert, fast = letzte halbe Sekunde, err = deren Rauschen
-function axisSound(k, active, fast, err, slow, settled, ok, allOk, now) {
-  const a = voices[k];
-  if (a.fastRef == null && err < Infinity) a.fastRef = fast;
-  // Schwelle über dem Sensorrauschen, sonst piept es auch in Ruhe
-  let moved = a.fastRef != null && Math.abs(fast - a.fastRef) >= Math.max(mode === 'fine' ? 0.06 : 0.15, 5 * err);
-  if (moved) { a.slowRef = null; a.fastRef = fast; }
-  else if (settled) {
-    // Kleinste Verstellungen gehen im Rauschen unter und zeigen sich erst im Mittelwert
-    a.fastRef = slow;
-    if (a.slowRef == null) a.slowRef = slow;
-    else if (mode === 'fine' && Math.abs(slow - a.slowRef) >= 0.02) { moved = true; a.slowRef = slow; }
-  }
-  if (moved) a.until = now + 500;
-  const moving = now < a.until;
-
-  if (active && allOk && sound && !document.hidden) startSteady(k); else stopSteady(k);
-  if (active) {
-    if (ok && !a.ok) { SOUNDS.ok(k); a.ok = true; a.last = now; }
-    else if (!ok && settled && a.ok) { SOUNDS.lost(k); a.ok = false; a.last = now; }
-    else if (ok && !allOk && now - a.last >= 1500) { SOUNDS.pulse(k); a.last = now; }
-    else if (moving && !ok) {
-      a.ok = false;
-      const far = Math.min(1, Math.max(0, Math.log10(Math.max(Math.abs(fast), 0.01) / 0.01) / 2.7)); // 0,01° … 5°
-      // X und Y nie gleichzeitig, sonst sind sie nicht zu unterscheiden
-      if (now - a.last >= 100 + 450 * far && now - lastTick >= 90) {
-        SOUNDS.move(k, fast);
-        a.last = lastTick = now; a.ticks++;
-      }
-    }
-  }
-  const el = $(k + 'Box');
-  el.dataset.ton = !active || !sound ? 'aus' : a.steady ? 'dauer' : ok ? 'puls' : moving ? 'bewegt' : 'still';
-  el.dataset.ticks = a.ticks;
+let next = 'x', nextAt = 0;
+function soundLoop(now, axis) {
+  if (now < nextAt) return;
+  const k = axis === 'xy' ? next : axis;
+  SOUNDS[k](live[k]);
+  const el = $(k + 'Box'); // für Tests nachvollziehbar
+  el.dataset.hz = live[k];
+  el.dataset.count = Number(el.dataset.count || 0) + 1;
+  next = k === 'x' ? 'y' : 'x';
+  // kurze Lücke nach X, lange Pause nach Y (oder wenn nur eine Achse klingt)
+  nextAt = now + (axis === 'xy' && k === 'x' ? 550 : 1000);
 }
-function startSteady(k) {
-  const a = voices[k];
-  if (a.steady || !audio) return;
-  const o = audio.createOscillator(), g = audio.createGain();
-  o.frequency.value = VOICE[k].ok; // X + Y zusammen ergeben eine Quinte
-  g.gain.setValueAtTime(0, audio.currentTime + 0.3); // erst den Doppelton ausklingen lassen
-  g.gain.linearRampToValueAtTime(0.16, audio.currentTime + 0.5);
-  o.connect(g).connect(audio.destination); o.start();
-  a.steady = { o, g };
-}
-function stopSteady(k) {
-  const a = voices[k];
-  if (!a.steady) return;
-  a.steady.g.gain.cancelScheduledValues(audio.currentTime);
-  a.steady.g.gain.setTargetAtTime(0, audio.currentTime, 0.01);
-  a.steady.o.stop(audio.currentTime + 0.08);
-  a.steady = null;
-}
-function stopAllSteady() { stopSteady('x'); stopSteady('y'); }
-for (const k of ['x', 'y']) {
-  $(k + 'Hear').onclick = () => { for (let i = 0; i < 3; i++) { SOUNDS.move(k, 1, i * 0.25); SOUNDS.move(k, -1, 1.1 + i * 0.25); } };
-}
-$('okHear').onclick = () => { SOUNDS.ok('x'); for (const k of ['x', 'y']) tone({ from: VOICE[k].ok, ms: 1500, gain: 0.16, delay: 0.3 }); };
+$('farHear').onclick = () => { SOUNDS.x(pitch(3)); SOUNDS.y(pitch(3), 0.55); };
+$('nearHear').onclick = () => { SOUNDS.x(pitch(0.03)); SOUNDS.y(pitch(0.03), 0.55); };
+$('okHear').onclick = () => { SOUNDS.x(pitch(0, true)); SOUNDS.y(pitch(0, true), 0.55); };
 showSound();
 
 /* ===================== Display anlassen ===================== */
@@ -332,7 +274,7 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => {
   if (!startedAt) return;
-  if (document.hidden) { stopAllSteady(); return; }
+  if (document.hidden) return;
   filter.reset(); lastEvent = performance.now();
   audio?.resume(); keepAwake();
 });

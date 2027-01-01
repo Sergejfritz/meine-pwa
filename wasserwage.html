@@ -44,8 +44,7 @@
     ol li { margin-bottom: 6px; }
     .card .btn + .btn { margin-top: 10px; }
     .lv-vals > div { border-radius: var(--radius-sm); padding: 6px 2px; }
-    .lv-vals > [data-ton=bewegt] { background: var(--accent-soft); }
-    .lv-vals > [data-ton=dauer] strong, .lv-vals > [data-ton=puls] strong { color: var(--ok); }
+    .lv-vals > .ok strong { color: var(--ok); }
   </style>
 </head>
 <body>
@@ -119,10 +118,10 @@
       </div>
 
       <div class="card lv-sounds">
-        <p class="lv-text"><strong>Töne.</strong> X ist tief, Y ist hell. Schneller heißt näher an eben.</p>
-        <button class="btn btn-ghost" id="xHear" type="button">X: erst rechts hoch, dann links hoch</button>
-        <button class="btn btn-ghost" id="yHear" type="button">Y: erst oben hoch, dann unten hoch</button>
-        <button class="btn btn-ghost" id="okHear" type="button">Beides eben: Dauerklang</button>
+        <p class="lv-text"><strong>Töne.</strong> Zweimal kurz ist X, einmal lang ist Y. Je höher, desto näher an der Mitte.</p>
+        <button class="btn btn-ghost" id="farHear" type="button">Weit weg (3°)</button>
+        <button class="btn btn-ghost" id="nearHear" type="button">Fast eben (0,03°)</button>
+        <button class="btn btn-ghost" id="okHear" type="button">In Toleranz</button>
       </div>
     </div>
   </main>
