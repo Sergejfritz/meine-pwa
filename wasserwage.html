@@ -13,29 +13,21 @@
   <style>
     main { max-width: 520px; }
     .app-header a { text-decoration: none; }
-    .lv-vialbox { container-type: inline-size; width: min(100%, 46dvh); margin: 0 auto 14px; }
-    .lv-vial {
-      position: relative; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
-      background: var(--surface-2); border: 3px solid var(--border);
-    }
-    .lv-vial::before, .lv-vial::after { content: ''; position: absolute; background: var(--border); }
-    .lv-vial::before { left: 50%; top: 0; bottom: 0; width: 1px; }
-    .lv-vial::after { top: 50%; left: 0; right: 0; height: 1px; }
-    .lv-ring {
-      position: absolute; left: 50%; top: 50%; width: 20cqw; height: 20cqw;
-      transform: translate(-50%, -50%); border: 2px solid var(--text-muted); border-radius: 50%; z-index: 1;
-    }
-    .lv-bubble {
-      position: absolute; left: 50%; top: 50%; width: 15cqw; height: 15cqw;
-      transform: translate(-50%, -50%); border-radius: 50%; background: var(--accent); z-index: 2;
-    }
-    .lv-vial.ok { border-color: var(--ok); }
-    .lv-vial.ok .lv-bubble { background: var(--ok); }
+    .lv-tube { display: block; background: #dfe7ea; border-radius: 10px; }
+    .lv-tube * { fill: none; stroke-width: 4; }
+    .lv-tube .tpl { stroke: #c62828; } .lv-tube rect.tpl { stroke: #333; }
+    .lv-tube .tpl-dot { fill: #c62828; }
+    .lv-tube .bubble { fill: #fff; stroke: #1e6fb8; stroke-width: 6; }
+    .lv-tube.ok .bubble { fill: #bfe8cd; stroke: #2e7d4f; }
+    #xVial { width: 100%; margin-bottom: 10px; }
+    .lv-body { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
+    #yVial { height: 340px; }
+    .lv-scale { text-align: center; font-size: 13px; color: var(--text-muted); margin-bottom: 10px; min-height: 1.5em; }
     .lv-status { text-align: center; font-size: 18px; font-weight: 700; min-height: 1.5em; }
     .lv-status.ok { color: var(--ok); }
     .lv-status.bad { color: var(--danger); }
     .lv-noise { text-align: center; color: var(--text-muted); font-size: 13px; margin-bottom: 12px; }
-    .lv-vals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center; }
+    .lv-vals { display: grid; gap: 10px; text-align: center; }
     .lv-vals small { display: block; color: var(--text-muted); font-size: 13px; }
     .lv-vals strong { display: block; font-size: 38px; line-height: 1.2; font-variant-numeric: tabular-nums; }
     .lv-vals span { display: block; font-variant-numeric: tabular-nums; }
@@ -107,12 +99,18 @@
       </div>
 
       <div class="card">
-        <div class="lv-vialbox"><div class="lv-vial" id="vial" aria-hidden="true"><div class="lv-ring"></div><div class="lv-bubble" id="bubble"></div></div></div>
+        <svg class="lv-tube" id="xVial" viewBox="50 180 900 200" role="img" aria-label="Libelle Links / Rechts"></svg>
+        <div class="lv-scale" id="scale"></div>
+        <div class="lv-body">
+        <svg class="lv-tube" id="yVial" viewBox="180 50 200 900" role="img" aria-label="Libelle Oben / Unten"></svg>
+        <div>
         <div class="lv-status" id="status" role="status">Sensor wird geprüft …</div>
         <div class="lv-noise" id="noise"></div>
         <div class="lv-vals">
           <div id="xBox"><small>Links / Rechts</small><strong id="xDeg">–</strong><span id="xMm">–</span><small id="xDir"></small></div>
           <div id="yBox"><small>Oben / Unten</small><strong id="yDeg">–</strong><span id="yMm">–</span><small id="yDir"></small></div>
+        </div>
+        </div>
         </div>
       </div>
 

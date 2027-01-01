@@ -1,9 +1,10 @@
 // Referenz-Kalibrierung mit echter Maschinenwasserwaage (RÖCKLE, 0,02 mm/m) in X
 // und Y: Blase auf dem Display nachstellen – oder per Foto-Schablone ablesen.
 import { REF, bubbleShift } from './level.js';
+import { DOTS, vialSvg, upright } from './vial.js';
 
 const $ = (id) => document.getElementById(id);
-const START = { dotA: 0.29, dotB: 0.71, bubA: 0.29, bubB: 0.71 }; // Lage entlang der Libelle, 0…1
+const START = { ...DOTS, bubA: DOTS.dotA, bubB: DOTS.dotB }; // Lage entlang der Libelle, 0…1
 let axis = 'x', shift = 0, camOn = false, marks = null, stream = null, result = null, onDone = null, drag = null;
 
 export function openRef(done) {
@@ -110,26 +111,16 @@ $('refFile').onchange = async (e) => {
 /* ===================== Schablone + Markierungen ===================== */
 // In y-Richtung wird dieselbe Zeichnung gedreht: t = 0 ist dann oben.
 function draw() {
-  const m = marks || START, W = 1000, H = 560, div = (m.dotB - m.dotA) / REF.span;
+  const m = marks || START, W = 1000, H = 560;
   const line = (t, a, b, cls) => `<line class="${cls}" x1="${t * W}" x2="${t * W}" y1="${a}" y2="${b}"/>`;
-  let s = `<rect class="tpl" x="${(m.dotA - 9 * div) * W}" y="195" width="${(m.dotB - m.dotA + 18 * div) * W}" height="170" rx="24"/>`;
-  if (!marks && !camOn) { // Blase reicht in Nullstellung von Punkt zu Punkt
-    s += `<rect class="bubble" x="${(m.dotA + shift * div) * W}" y="225" width="${(m.dotB - m.dotA) * W}" height="110" rx="55"/>`;
-  }
-  for (const [dot, out] of [[m.dotA, -1], [m.dotB, 1]]) {
-    for (let i = -3; i <= 6; i++) {
-      const long = i === 0 || i === 5;
-      s += line(dot + out * i * div, long ? 215 : 245, long ? 345 : 315, 'tpl');
-    }
-    s += `<circle class="tpl-dot" cx="${dot * W}" cy="215" r="9"/>`;
-  }
+  let s = vialSvg(m, !marks && !camOn ? shift : null);
   if (marks) {
     for (const k of ['dotA', 'dotB']) s += line(m[k], 70, 345, 'm-dot') + `<circle class="h-dot" data-k="${k}" cx="${m[k] * W}" cy="70" r="38"/>`;
     for (const k of ['bubA', 'bubB']) s += line(m[k], 215, 490, 'm-bub') + `<circle class="h-bub" data-k="${k}" cx="${m[k] * W}" cy="490" r="38"/>`;
   }
   const v = axis === 'y';
   $('refSvg').setAttribute('viewBox', v ? `0 0 ${H} ${W}` : `0 0 ${W} ${H}`);
-  $('refSvg').innerHTML = `<g${v ? ` transform="matrix(0 1 1 0 0 0)"` : ''}>${s}</g>`;
+  $('refSvg').innerHTML = v ? upright(s) : s;
 }
 function pos(e) {
   const r = $('refStage').getBoundingClientRect();

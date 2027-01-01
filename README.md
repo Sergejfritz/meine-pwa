@@ -71,6 +71,7 @@ js/chat.js          KI-Assistent: Chat-Fenster, Schnellaktionen auf die Bemerkun
 js/aiengine.js      Lokales Sprachmodell (WebLLM/WebGPU, on-demand vom CDN)
 js/aimemory.js      Gedächtnis des Assistenten (IndexedDB, „merke dir …“)
 js/level.js         Wasserwaage: Messtechnik (Neigung, Filter, Umschlag)
+js/vial.js          Wasserwaage: Zeichnung der Libelle
 js/levelref.js      Wasserwaage: Kalibrierung per Foto einer RÖCKLE 0,02 mm/m
 js/levelui.js       Wasserwaage: Sensoren, Anzeige, Ton, Kalibrierung
 android/            Wasserwaage als Android-App (WebView + direkter Sensorzugriff)

@@ -1,6 +1,7 @@
 // Wasserwage – Sensoren, Anzeige, Ton, Kalibrierung.
 import { Settings } from './store.js';
-import { tiltFromGravity, tiltFromOrientation, isCoarse, reversal, isHalfTurn, toMmPerM, divsToDeg, LevelFilter } from './level.js';
+import { tiltFromGravity, tiltFromOrientation, isCoarse, reversal, isHalfTurn, toMmPerM, divsToDeg, REF, LevelFilter } from './level.js';
+import { DOTS, vialSvg, upright } from './vial.js';
 import { openRef } from './levelref.js';
 
 const $ = (id) => document.getElementById(id);
@@ -152,10 +153,7 @@ function tick() {
     $(k + 'Mm').textContent = fmt(toMmPerM(v), dm) + ' mm/m';
     $(k + 'Dir').textContent = Number(v.toFixed(d)) === 0 ? 'eben' : v > 0 ? hi : lo;
   }
-  // Blase wandert zur hohen Seite; Wurzel-Skala zeigt auch Hundertstel sichtbar
-  const mag = Math.hypot(x, y), r = 42 * Math.min(1, (mag / 5) ** 0.4);
-  $('bubble').style.transform = `translate(-50%, -50%) translate(${mag ? (x / mag) * r : 0}cqw, ${mag ? (-y / mag) * r : 0}cqw)`;
-  $('vial').classList.toggle('ok', live.ok);
+  drawVials(x, y, okX, okY);
 
   if (steep) status('Handy flach mit dem Display nach oben auflegen.', 'bad');
   else if (!settled) status('Messe … Handy nicht berühren.', '');
@@ -163,6 +161,25 @@ function tick() {
   else status(live.ok ? 'In Toleranz' : 'Außer Toleranz', live.ok ? 'ok' : '');
   $('noise').textContent = mode === 'coarse' ? 'Auflösung 0,1°'
     : Number.isFinite(s.noise) ? `Messrauschen ± ${fmt(s.noise, 3)}°` : 'Messrauschen …';
+}
+// Zwei Libellen wie bei der Maschinenwasserwaage. Die Teilung schaltet um, damit
+// die Blase auch bei grober Neigung sichtbar wandert; fein = Anzeigeauflösung.
+$('xVial').innerHTML = vialSvg(DOTS, 0);
+$('yVial').innerHTML = upright(vialSvg(DOTS, 0));
+let scale = 1;
+function drawVials(x, y, okX, okY) {
+  const big = Math.max(Math.abs(x), Math.abs(y)), finest = mode === 'fine' ? 0.01 : 0.1;
+  const want = [0.01, 0.1, 1].find((v) => v >= finest && big <= 6 * v) || 1;
+  // Zurück auf fein erst mit etwas Abstand, sonst springt die Teilung hin und her
+  if (want > scale || big <= 5 * want) scale = want;
+  $('scale').textContent = `1 Strich = ${String(scale).replace('.', ',')}° (${fmt(toMmPerM(scale), scale < 0.1 ? 2 : 1)} mm/m)`;
+  for (const [k, v, ok] of [['x', x, okX], ['y', -y, okY]]) { // Blase zur hohen Seite; Y zählt nach unten
+    const n = Math.max(-REF.max, Math.min(REF.max, v / scale));
+    const el = $(k + 'Vial').querySelector('.bubble');
+    el.setAttribute('transform', `translate(${n * (DOTS.dotB - DOTS.dotA) / REF.span * 1000} 0)`);
+    el.dataset.divs = n.toFixed(1);
+    $(k + 'Vial').classList.toggle('ok', ok);
+  }
 }
 function status(t, cls) {
   const el = $('status');

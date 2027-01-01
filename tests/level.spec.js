@@ -184,3 +184,25 @@ test('Maschinenwasserwaage: Blase außerhalb der Skala wird abgelehnt', async ({
   await page.click('#refCancel');
   await expect(page.locator('#refView')).toBeHidden();
 });
+
+test('Zwei Libellen: Blase geht zur hohen Seite, Teilung schaltet um', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/wasserwage.html?native=1');
+  await page.evaluate(() => {
+    localStorage.setItem('techdoku_level_cal', JSON.stringify({ x: 0.8, y: -0.5, at: 1, mode: 'fine' }));
+    window.__t = { x: 0.3, y: 0.2 };
+    const s = (d) => 9.81 * Math.sin(d * Math.PI / 180); let i = 0;
+    setInterval(() => nativeLevel(s(__t.x + 0.8) + 0.001 * Math.sin(i++ * 1.7), s(__t.y - 0.5), 9.8091, 0, 0.0024), 40);
+  });
+  await page.click('#startBtn');
+  await page.clock.runFor(8000);
+  const divs = (k) => page.getAttribute(`#${k}Vial .bubble`, 'data-divs').then(Number);
+  await expect(page.locator('#scale')).toContainText('= 0,1°');
+  expect(await divs('x')).toBeCloseTo(3, 0); // rechts
+  expect(await divs('y')).toBeCloseTo(-2, 0); // oben
+  await page.evaluate(() => { __t.x = -0.04; __t.y = -0.02; });
+  await page.clock.runFor(12000);
+  await expect(page.locator('#scale')).toContainText('= 0,01°');
+  expect(await divs('x')).toBeCloseTo(-4, 0);
+  expect(await divs('y')).toBeCloseTo(2, 0);
+});
