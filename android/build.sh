@@ -8,7 +8,7 @@ here=$(cd "$(dirname "$0")" && pwd); root=$here/..
 out=$(realpath -m "${1:?Ausgabedatei fehlt}"); w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 mkdir -p "$w"/{assets/js,assets/css,gen,cls,dex}
 cp "$root/wasserwage.html" "$root/manifest.json" "$root/icon-192.png" "$root/apple-touch-icon.png" "$w/assets/"
-cp "$root"/js/{level,levelui,store}.js "$w/assets/js/"
+cp "$root"/js/{level,levelref,levelui,store}.js "$w/assets/js/"
 cp "$root/css/styles.css" "$w/assets/css/"
 "$BUILD_TOOLS/aapt2" compile --dir "$here/res" -o "$w/res.zip"
 "$BUILD_TOOLS/aapt2" link -I "$PLATFORM/android.jar" --manifest "$here/AndroidManifest.xml" \

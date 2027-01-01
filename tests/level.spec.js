@@ -113,3 +113,74 @@ test('Android-App: direkte Sensorwerte ergeben 0,01°-Anzeige', async ({ page })
   await expect(page.locator('#xDeg')).toHaveText('0,25°');
   await expect(page.locator('#coarseWarn')).toBeHidden();
 });
+
+// Foto der Libelle: ziehen von Handle k um n Striche
+async function dragBubble(page, divs, vertical) {
+  const b = await page.locator('#refStage').boundingBox();
+  const len = vertical ? b.height : b.width, px = (divs * 0.42 / 17) * len;
+  for (const t of [0.29, 0.71]) {
+    const at = (u) => (vertical ? [b.x + b.width * 0.875, b.y + u] : [b.x + u, b.y + b.height * 0.875]);
+    await page.mouse.move(...at(t * len)); await page.mouse.down();
+    await page.mouse.move(...at(t * len + px), { steps: 3 }); await page.mouse.up();
+  }
+}
+
+test('Kalibrierung mit Maschinenwasserwaage: Foto X + Y, dann Handy-Messung', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => { __s.x = 0.005; __s.y = -0.003; });
+  await page.click('#refBtn');
+  const png = { name: 'f.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
+  await page.setInputFiles('#refFile', png);
+  await expect(page.locator('#refSvg [data-k=bubA]')).toBeVisible();
+  await page.click('#refOk');
+  await expect(page.locator('#refMsg')).toContainText('blauen Linien'); // unberührt zählt nicht
+  await dragBubble(page, 4, false); // rechts hoch
+  expect(Math.abs(parseFloat((await page.inputValue('#refVal')).replace(',', '.')) - 4)).toBeLessThan(0.25);
+  await page.click('#refOk');
+  await expect(page.locator('#refTitle')).toContainText('Oben / Unten');
+  await page.setInputFiles('#refFile', png);
+  await expect(page.locator('#refSvg [data-k=bubA]')).toBeVisible();
+  await dragBubble(page, 3, true); // Blase nach unten → unten hoch → negativ
+  expect(Math.abs(parseFloat((await page.inputValue('#refVal')).replace(',', '.')) + 3)).toBeLessThan(0.25);
+  await page.click('#refOk');
+  await page.click('#calNext');
+  await page.clock.runFor(14000);
+  await expect(page.locator('#calInfo')).toContainText('Maschinenwasserwaage');
+  const cal = await page.evaluate(() => JSON.parse(localStorage.getItem('techdoku_level_cal')));
+  expect(Math.abs(cal.x - 0.8)).toBeLessThan(0.01);
+  expect(Math.abs(cal.y + 0.5)).toBeLessThan(0.01);
+});
+
+test('Kalibrierung: Blase auf dem Display nachstellen (X rechts, Y oben)', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => { __s.x = 0.0034; __s.y = 0.0023; });
+  await page.click('#refBtn');
+  const drag = async (divs, vertical) => {
+    const b = await page.locator('#refStage').boundingBox();
+    const px = divs * 0.42 / 17 * (vertical ? b.height : b.width), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    await page.mouse.move(cx, cy); await page.mouse.down();
+    await page.mouse.move(cx + (vertical ? 0 : px), cy + (vertical ? px : 0), { steps: 4 }); await page.mouse.up();
+  };
+  await drag(3, false);
+  await expect(page.locator('#refVal')).toHaveValue('3,0');
+  await page.click('#refOk');
+  await expect(page.locator('#refVal')).toHaveValue('0,0');
+  await drag(-2, true); // nach oben
+  await expect(page.locator('#refVal')).toHaveValue('2,0');
+  await page.click('#refOk');
+  await page.click('#calNext');
+  await page.clock.runFor(14000);
+  await expect(page.locator('#calResult')).toContainText('links/rechts 0,060 mm/m, oben/unten 0,040 mm/m');
+  await page.clock.runFor(11000);
+  expect(Math.abs(await num(page, '#xDeg'))).toBeLessThan(0.0101);
+});
+
+test('Maschinenwasserwaage: Blase außerhalb der Skala wird abgelehnt', async ({ page }) => {
+  await open(page);
+  await page.click('#refBtn');
+  await page.fill('#refVal', '9');
+  await page.click('#refOk');
+  await expect(page.locator('#refMsg')).toContainText('außerhalb der Skala');
+  await page.click('#refCancel');
+  await expect(page.locator('#refView')).toBeHidden();
+});

@@ -1,14 +1,22 @@
 package de.sfritz.wasserwage;
 
 import android.app.Activity;
+import android.Manifest;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.WindowManager;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -29,6 +37,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private int n;
     private long batchStart;
     private double yaw = Double.NaN;
+    private PermissionRequest camera;
+    private ValueCallback<Uri[]> picker;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -48,6 +58,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                String s = r.getUrl().getScheme();
+                if ("blob".equals(s) || "data".equals(s)) return null; // Bilder aus der Galerie
                 return asset(r.getUrl().toString());
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -55,8 +67,47 @@ public class MainActivity extends Activity implements SensorEventListener {
             }
             @Override public void onPageFinished(WebView v, String url) { ready = true; }
         });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest r) {
+                boolean video = r.getResources().length == 1
+                        && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r.getResources()[0]);
+                if (!video || !r.getOrigin().toString().startsWith("https://wasserwage.invalid")) { r.deny(); return; }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    r.grant(r.getResources());
+                } else {
+                    if (camera != null) camera.deny();
+                    camera = r;
+                    requestPermissions(new String[] { Manifest.permission.CAMERA }, 1);
+                }
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest r) { if (camera == r) camera = null; }
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (picker != null) picker.onReceiveValue(null);
+                picker = cb;
+                try {
+                    startActivityForResult(p.createIntent(), 2);
+                } catch (ActivityNotFoundException e) {
+                    picker = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         setContentView(web);
         web.loadUrl(ORIGIN + "wasserwage.html?native=1");
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        if (camera == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) camera.grant(camera.getResources());
+        else camera.deny();
+        camera = null;
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        if (code != 2 || picker == null) return;
+        picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        picker = null;
     }
 
     /** Alles kommt aus den Assets, nie aus dem Netz. */

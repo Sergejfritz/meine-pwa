@@ -48,6 +48,32 @@
     .lv-text { margin-bottom: 12px; }
     .lv-text:empty { display: none; }
     progress { width: 100%; height: 10px; accent-color: var(--accent); margin-bottom: 12px; }
+    .ref { position: fixed; inset: 0; z-index: 100; overflow-y: auto; background: var(--bg); }
+    .ref-in { max-width: 520px; margin: 0 auto; padding: calc(16px + var(--safe-top)) 16px 24px; display: grid; gap: 12px; }
+    .ref h2 { font-family: var(--serif); font-size: 20px; }
+    .ref .lv-text { margin: 0; min-height: 4.4em; }
+    .ref-stage {
+      position: relative; width: 100%; aspect-ratio: 1000 / 560; overflow: hidden; touch-action: none;
+      background: #222; border-radius: var(--radius-sm); user-select: none; -webkit-user-select: none;
+    }
+    .ref-stage.vertical { width: auto; height: 56dvh; aspect-ratio: 560 / 1000; margin: 0 auto; }
+    .ref-stage > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .ref-stage video { object-fit: cover; }
+    .ref-stage svg * { fill: none; stroke-width: 3; }
+    .ref-stage.hand { background: #dfe7ea; }
+    .ref-stage.hand .tpl { stroke: #c62828; opacity: 1; }
+    .ref-stage.hand rect.tpl { stroke: #333; }
+    .ref-stage.hand .tpl-dot { fill: #c62828; }
+    .ref-stage .bubble { fill: #fff; stroke: #1e6fb8; stroke-width: 5; }
+    .ref-stage .tpl { stroke: #fff; opacity: .75; }
+    .ref-stage .tpl-dot { fill: #fff; }
+    .ref-stage .m-dot { stroke: #ff3b30; } .ref-stage .h-dot { fill: #ff3b30; opacity: .8; }
+    .ref-stage .m-bub { stroke: #1e90ff; } .ref-stage .h-bub { fill: #1e90ff; opacity: .8; }
+    .ref-val { font-size: 14px; color: var(--text-muted); }
+    .ref-val input {
+      display: block; width: 100%; margin: 4px 0; padding: 11px; font: inherit; font-size: 18px;
+      color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    }
     ol { padding-left: 20px; margin-bottom: 14px; }
     ol li { margin-bottom: 6px; }
     .card > div .btn + .btn { margin-top: 10px; }
@@ -67,7 +93,7 @@
     <div class="card" id="startCard">
       <ol>
         <li>Handy flach mit dem Display nach oben auflegen.</li>
-        <li>Auf der Maschine kalibrieren: messen, um 180° drehen, nochmal messen.</li>
+        <li>Kalibrieren: mit deiner Maschinenwasserwaage, oder ohne durch Drehen um 180°.</li>
         <li>Ausrichten: Bewegt sich die Blase, hörst du sie. Links/Rechts klingt tief, Oben/Unten hell und doppelt. Höher heißt näher an eben, Dauerton heißt in Toleranz.</li>
       </ol>
       <p class="lv-text">Kein Ton? Medienlautstärke hochdrehen, am iPhone den Stummschalter ausschalten.</p>
@@ -93,7 +119,10 @@
       <div class="card">
         <p class="lv-text" id="calResult" role="status"></p>
         <p class="lv-text" id="calInfo"></p>
-        <button class="btn btn-primary" id="calBtn" type="button" disabled>Kalibrieren</button>
+        <div id="calStart">
+          <button class="btn btn-primary" id="refBtn" type="button" disabled>Mit Maschinenwasserwaage kalibrieren</button>
+          <button class="btn btn-ghost" id="calBtn" type="button" disabled>Ohne: durch 180° drehen kalibrieren</button>
+        </div>
         <div id="calPanel" class="hidden">
           <p class="lv-text" id="calText" role="status"></p>
           <progress id="calBar" max="1" value="0" aria-label="Messfortschritt"></progress>
@@ -124,6 +153,31 @@
       </div>
     </div>
   </main>
+
+  <div id="refView" class="ref hidden" role="dialog" aria-modal="true" aria-labelledby="refTitle">
+    <div class="ref-in">
+      <h2 id="refTitle"></h2>
+      <p class="lv-text" id="refMsg" role="status"></p>
+      <div class="ref-stage" id="refStage">
+        <video id="refVideo" playsinline muted></video>
+        <canvas id="refImg" class="hidden"></canvas>
+        <svg id="refSvg" aria-hidden="true"></svg>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="refShoot" type="button">Mit Foto ablesen</button>
+        <label class="btn btn-ghost" for="refFile">Aus Galerie</label>
+      </div>
+      <input type="file" id="refFile" accept="image/*" class="sr-only">
+      <label class="ref-val">Blase verschoben (Striche)
+        <input id="refVal" inputmode="text" autocomplete="off" placeholder="z. B. 1,5">
+        <small id="refSign"></small>
+      </label>
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="refCancel" type="button">Abbrechen</button>
+        <button class="btn btn-primary" id="refOk" type="button">Übernehmen</button>
+      </div>
+    </div>
+  </div>
   <script type="module" src="js/levelui.js"></script>
 </body>
 </html>

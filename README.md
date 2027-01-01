@@ -41,7 +41,8 @@ und per **WhatsApp / Teilen** weitergeben – **auch offline**.
   Chrome/Android bzw. Safari ab iOS 18; PC: Chrome/Edge). Der erste Modell-
   Download wird danach gecacht.
 - 📐 **Maschinenwasserwaage** (`wasserwage.html`) – zwei Achsen in Grad und mm/m,
-  eigener Ton je Achse bei Bewegung (Dauerton in Toleranz), Kalibrierung per 180°-Umschlag.
+  eigener Ton je Achse bei Bewegung (Dauerton in Toleranz), Kalibrierung per
+  Maschinenwasserwaage (Blase in X und Y nachstellen oder per Foto) oder 180°-Umschlag.
   Anzeige in 0,01° nur, wenn der Browser ungerundete Sensorwerte liefert
   (iPhone/Safari). Chrome/Android rundet auf 0,1°; die App erkennt das und
   zeigt es an. Für 0,01° auf Android gibt es eine eigene App (`android/build.sh`),
@@ -70,6 +71,7 @@ js/chat.js          KI-Assistent: Chat-Fenster, Schnellaktionen auf die Bemerkun
 js/aiengine.js      Lokales Sprachmodell (WebLLM/WebGPU, on-demand vom CDN)
 js/aimemory.js      Gedächtnis des Assistenten (IndexedDB, „merke dir …“)
 js/level.js         Wasserwaage: Messtechnik (Neigung, Filter, Umschlag)
+js/levelref.js      Wasserwaage: Kalibrierung per Foto einer RÖCKLE 0,02 mm/m
 js/levelui.js       Wasserwaage: Sensoren, Anzeige, Ton, Kalibrierung
 android/            Wasserwaage als Android-App (WebView + direkter Sensorzugriff)
 sw.js               Service Worker (Offline-Cache; OCR-Dateien lazy gecacht)

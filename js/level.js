@@ -31,6 +31,16 @@ export function reversal(a, b) {
   };
 }
 
+// RÖCKLE-Libelle: 1 Strich = 0,02 mm/m; rund 17 Striche zwischen den beiden
+// Punktstrichen (aus Foto bestimmt); Skala reicht 6 Striche nach außen.
+export const REF = { mmPerM: 0.02, span: 17, max: 6 };
+// Verschiebung der Blasenmitte in Strichen – unabhängig von der Blasenlänge,
+// die sich mit der Temperatur ändert. Plus = zur B-Seite.
+export function bubbleShift({ dotA, dotB, bubA, bubB }) {
+  return ((bubA + bubB) - (dotA + dotB)) / 2 / ((dotB - dotA) / REF.span);
+}
+export const divsToDeg = (n) => Math.atan((n * REF.mmPerM) / 1000) * DEG;
+
 // true/false, null = Drehung nicht messbar
 export function isHalfTurn(a, b) {
   if (a == null || b == null) return null;

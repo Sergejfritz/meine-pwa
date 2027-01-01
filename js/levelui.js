@@ -1,6 +1,7 @@
 // Wasserwage – Sensoren, Anzeige, Ton, Kalibrierung.
 import { Settings } from './store.js';
-import { tiltFromGravity, tiltFromOrientation, isCoarse, reversal, isHalfTurn, toMmPerM, LevelFilter } from './level.js';
+import { tiltFromGravity, tiltFromOrientation, isCoarse, reversal, isHalfTurn, toMmPerM, divsToDeg, LevelFilter } from './level.js';
+import { openRef } from './levelref.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY_CAL = 'techdoku_level_cal';
@@ -102,7 +103,7 @@ function setMode(m) {
   if ($('tol').selectedOptions[0].disabled) $('tol').value = '0.1';
   try { cal = JSON.parse(localStorage.getItem(KEY_CAL)); } catch { cal = null; }
   if (!cal || cal.mode !== m || !Number.isFinite(cal.x) || !Number.isFinite(cal.y)) cal = null;
-  $('calBtn').disabled = false;
+  $('calBtn').disabled = $('refBtn').disabled = false;
   showCal();
 }
 
@@ -172,23 +173,32 @@ function status(t, cls) {
 /* ===================== Kalibrierung (Umschlag 180°) ===================== */
 function showCal() {
   $('calInfo').textContent = cal
-    ? 'Kalibriert am ' + new Date(cal.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+    ? (cal.ref ? 'Kalibriert mit Maschinenwasserwaage am ' : 'Kalibriert am ') + new Date(cal.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
     : 'Noch nicht kalibriert.';
 }
 const calText = (t) => { $('calText').textContent = t; };
-$('calBtn').onclick = () => {
-  calRun = { step: 'ready1' };
+function calOpen(step, button) {
+  calRun = { step };
   stopAllSteady();
   $('calPanel').classList.remove('hidden');
-  $('calBtn').classList.add('hidden');
+  $('calStart').classList.add('hidden');
   $('calNext').classList.remove('hidden');
-  $('calNext').textContent = 'Messung 1 starten';
+  $('calNext').textContent = button;
+  $('calResult').textContent = '';
   $('calBar').value = 0;
-  calText('Handy flach auf eine saubere, stabile Fläche legen und an einen Anschlag schieben. Dann starten und loslassen.');
   status('Kalibrierung', '');
+}
+$('refBtn').onclick = () => openRef((divs) => {
+  calOpen('readyRef', 'Handy-Messung starten');
+  calRun.ref = { x: divsToDeg(divs.x), y: divsToDeg(divs.y) };
+  calText('Wasserwaage wegnehmen. Handy an dieselbe Stelle legen, oberes Ende dorthin, wo bei der Wasserwaage „oben“ war. Dann starten und loslassen.');
+});
+$('calBtn').onclick = () => {
+  calOpen('ready1', 'Messung 1 starten');
+  calText('Handy flach auf eine saubere, stabile Fläche legen und an einen Anschlag schieben. Dann starten und loslassen.');
 };
 $('calNext').onclick = () => {
-  calRun.step = calRun.step === 'ready1' ? 'run1' : 'run2';
+  calRun.step = { ready1: 'run1', ready2: 'run2', readyRef: 'runRef' }[calRun.step];
   calRun.from = performance.now() + 2000; // Nachschwingen vom Antippen abwarten
   calRun.armed = false;
   $('calNext').classList.add('hidden');
@@ -199,8 +209,12 @@ function calAbort(msg) {
   calRun = null;
   filter.reset();
   $('calPanel').classList.add('hidden');
-  $('calBtn').classList.remove('hidden');
+  $('calStart').classList.remove('hidden');
   $('calResult').textContent = msg;
+}
+function saveCal(c) {
+  cal = { ...c, at: Date.now(), mode };
+  try { localStorage.setItem(KEY_CAL, JSON.stringify(cal)); } catch { /* gilt dann nur bis zum Schließen */ }
 }
 function calTick(now, s) {
   if (!calRun.step.startsWith('run') || now < calRun.from) return;
@@ -213,6 +227,14 @@ function calTick(now, s) {
   const m = { x: s.x, y: s.y, noise: s.noise, alpha: lastYaw };
   if (Math.max(Math.abs(m.x), Math.abs(m.y)) > 10) { chime(false); return calAbort('Abgebrochen: Handy lag nicht flach.'); }
   if (mode === 'fine' && m.noise > 0.01) return; // zu unruhig → weiter messen
+  if (calRun.step === 'runRef') {
+    const t = calRun.ref;
+    saveCal({ x: m.x - t.x, y: m.y - t.y, ref: true });
+    calAbort(`Kalibriert. Maschinenwasserwaage: links/rechts ${fmt(toMmPerM(t.x), 3)} mm/m, oben/unten ${fmt(toMmPerM(t.y), 3)} mm/m.`);
+    showCal();
+    chime(true);
+    return;
+  }
   if (calRun.step === 'run1') {
     calRun.first = m; calRun.step = 'ready2';
     $('calBar').value = 0;
@@ -227,8 +249,7 @@ function calTick(now, s) {
     return calAbort('Abgebrochen: Handy wurde nicht um 180° gedreht. Bitte neu kalibrieren.');
   }
   const r = reversal(calRun.first, m);
-  cal = { ...r.offset, at: Date.now(), mode };
-  try { localStorage.setItem(KEY_CAL, JSON.stringify(cal)); } catch { /* gilt dann nur bis zum Schließen */ }
+  saveCal(r.offset);
   const d = mode === 'fine' ? 2 : 1;
   const tilted = Math.max(Math.abs(r.surface.x), Math.abs(r.surface.y)) > 1;
   calAbort(`Kalibriert. Fläche: links/rechts ${fmt(r.surface.x, d)}°, oben/unten ${fmt(r.surface.y, d)}°.` +
