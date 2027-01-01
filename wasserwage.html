@@ -40,38 +40,12 @@
     .lv-text { margin-bottom: 12px; }
     .lv-text:empty { display: none; }
     progress { width: 100%; height: 10px; accent-color: var(--accent); margin-bottom: 12px; }
-    .ref { position: fixed; inset: 0; z-index: 100; overflow-y: auto; background: var(--bg); }
-    .ref-in { max-width: 520px; margin: 0 auto; padding: calc(16px + var(--safe-top)) 16px 24px; display: grid; gap: 12px; }
-    .ref h2 { font-family: var(--serif); font-size: 20px; }
-    .ref .lv-text { margin: 0; min-height: 4.4em; }
-    .ref-stage {
-      position: relative; width: 100%; aspect-ratio: 1000 / 560; overflow: hidden; touch-action: none;
-      background: #222; border-radius: var(--radius-sm); user-select: none; -webkit-user-select: none;
-    }
-    .ref-stage.vertical { width: auto; height: 56dvh; aspect-ratio: 560 / 1000; margin: 0 auto; }
-    .ref-stage > * { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .ref-stage video { object-fit: cover; }
-    .ref-stage svg * { fill: none; stroke-width: 3; }
-    .ref-stage.hand { background: #dfe7ea; }
-    .ref-stage.hand .tpl { stroke: #c62828; opacity: 1; }
-    .ref-stage.hand rect.tpl { stroke: #333; }
-    .ref-stage.hand .tpl-dot { fill: #c62828; }
-    .ref-stage .bubble { fill: #fff; stroke: #1e6fb8; stroke-width: 5; }
-    .ref-stage .tpl { stroke: #fff; opacity: .75; }
-    .ref-stage .tpl-dot { fill: #fff; }
-    .ref-stage .m-dot { stroke: #ff3b30; } .ref-stage .h-dot { fill: #ff3b30; opacity: .8; }
-    .ref-stage .m-bub { stroke: #1e90ff; } .ref-stage .h-bub { fill: #1e90ff; opacity: .8; }
-    .ref-val { font-size: 14px; color: var(--text-muted); }
-    .ref-val input {
-      display: block; width: 100%; margin: 4px 0; padding: 11px; font: inherit; font-size: 18px;
-      color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
-    }
     ol { padding-left: 20px; margin-bottom: 14px; }
     ol li { margin-bottom: 6px; }
-    .card > div .btn + .btn { margin-top: 10px; }
+    .card .btn + .btn { margin-top: 10px; }
     .lv-vals > div { border-radius: var(--radius-sm); padding: 6px 2px; }
     .lv-vals > [data-ton=bewegt] { background: var(--accent-soft); }
-    .lv-vals > [data-ton=dauer] strong { color: var(--ok); }
+    .lv-vals > [data-ton=dauer] strong, .lv-vals > [data-ton=puls] strong { color: var(--ok); }
   </style>
 </head>
 <body>
@@ -85,8 +59,8 @@
     <div class="card" id="startCard">
       <ol>
         <li>Handy flach mit dem Display nach oben auflegen.</li>
-        <li>Kalibrieren: mit deiner Maschinenwasserwaage, oder ohne durch Drehen um 180°.</li>
-        <li>Ausrichten: Bewegt sich die Blase, hörst du sie. Links/Rechts klingt tief, Oben/Unten hell und doppelt. Höher heißt näher an eben, Dauerton heißt in Toleranz.</li>
+        <li>Auf deiner 0-Platte kalibrieren.</li>
+        <li>Auf die Maschine legen und nach Gehör ausrichten.</li>
       </ol>
       <p class="lv-text">Kein Ton? Medienlautstärke hochdrehen, am iPhone den Stummschalter ausschalten.</p>
       <div class="error-box hidden" id="startError" role="alert"></div>
@@ -117,14 +91,10 @@
       <div class="card">
         <p class="lv-text" id="calResult" role="status"></p>
         <p class="lv-text" id="calInfo"></p>
-        <div id="calStart">
-          <button class="btn btn-primary" id="refBtn" type="button" disabled>Mit Maschinenwasserwaage kalibrieren</button>
-          <button class="btn btn-ghost" id="calBtn" type="button" disabled>Ohne: durch 180° drehen kalibrieren</button>
-        </div>
+        <p class="lv-text">Handy flach auf die 0-Platte legen, antippen, loslassen. Dauert etwa 12 Sekunden.</p>
+        <button class="btn btn-primary" id="calBtn" type="button" disabled>Auf 0-Platte kalibrieren</button>
         <div id="calPanel" class="hidden">
-          <p class="lv-text" id="calText" role="status"></p>
           <progress id="calBar" max="1" value="0" aria-label="Messfortschritt"></progress>
-          <button class="btn btn-primary" id="calNext" type="button">Messung 1 starten</button>
           <button class="btn btn-ghost" id="calCancel" type="button">Abbrechen</button>
         </div>
       </div>
@@ -146,36 +116,17 @@
             <option value="y">Oben / Unten</option>
           </select>
         </label>
-        <button class="btn btn-ghost" id="xHear" type="button">Ton Links / Rechts anhören</button>
-        <button class="btn btn-ghost" id="yHear" type="button">Ton Oben / Unten anhören</button>
+      </div>
+
+      <div class="card lv-sounds">
+        <p class="lv-text"><strong>Töne.</strong> X ist tief, Y ist hell. Schneller heißt näher an eben.</p>
+        <button class="btn btn-ghost" id="xHear" type="button">X: erst rechts hoch, dann links hoch</button>
+        <button class="btn btn-ghost" id="yHear" type="button">Y: erst oben hoch, dann unten hoch</button>
+        <button class="btn btn-ghost" id="okHear" type="button">Beides eben: Dauerklang</button>
       </div>
     </div>
   </main>
 
-  <div id="refView" class="ref hidden" role="dialog" aria-modal="true" aria-labelledby="refTitle">
-    <div class="ref-in">
-      <h2 id="refTitle"></h2>
-      <p class="lv-text" id="refMsg" role="status"></p>
-      <div class="ref-stage" id="refStage">
-        <video id="refVideo" playsinline muted></video>
-        <canvas id="refImg" class="hidden"></canvas>
-        <svg id="refSvg" aria-hidden="true"></svg>
-      </div>
-      <div class="btn-row">
-        <button class="btn btn-ghost" id="refShoot" type="button">Mit Foto ablesen</button>
-        <label class="btn btn-ghost" for="refFile">Aus Galerie</label>
-      </div>
-      <input type="file" id="refFile" accept="image/*" class="sr-only">
-      <label class="ref-val">Blase verschoben (Striche)
-        <input id="refVal" inputmode="text" autocomplete="off" placeholder="z. B. 1,5">
-        <small id="refSign"></small>
-      </label>
-      <div class="btn-row">
-        <button class="btn btn-ghost" id="refCancel" type="button">Abbrechen</button>
-        <button class="btn btn-primary" id="refOk" type="button">Übernehmen</button>
-      </div>
-    </div>
-  </div>
   <script type="module" src="js/levelui.js"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Service Worker – macht die App offline-fähig (Werkstatt ohne WLAN)
-const CACHE = 'techdoku-v2026-39';
+const CACHE = 'techdoku-v2026-40';
 
 // App-Shell – wird beim ersten Besuch gecacht.
 // Die OCR-Dateien (vendor/tesseract, vendor/tessdata) werden NICHT hier
@@ -26,7 +26,6 @@ const ASSETS = [
   './js/aimemory.js',
   './js/level.js',
   './js/levelui.js',
-  './js/levelref.js',
   './js/vial.js',
   './vendor/jspdf.umd.min.js',
   './manifest.json',

@@ -1,8 +1,7 @@
 // Wasserwage – Sensoren, Anzeige, Ton, Kalibrierung.
 import { Settings } from './store.js';
-import { tiltFromGravity, tiltFromOrientation, isCoarse, reversal, isHalfTurn, toMmPerM, divsToDeg, REF, LevelFilter } from './level.js';
+import { tiltFromGravity, tiltFromOrientation, isCoarse, toMmPerM, REF, LevelFilter } from './level.js';
 import { DOTS, vialSvg, upright } from './vial.js';
-import { openRef } from './levelref.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY_CAL = 'techdoku_level_cal';
@@ -13,7 +12,7 @@ const fmt = (v, d) => {
 
 let mode = null;            // null = wird geprüft, 'fine' | 'coarse'
 let probe = [];             // erste Rohwerte zur Erkennung der Auflösung
-let lastYaw = null, lastMotion = null, lastOri = null, lastEvent = 0, startedAt = 0;
+let lastMotion = null, lastOri = null, lastEvent = 0, startedAt = 0;
 let filter = new LevelFilter();
 let cal = null;             // { x, y, at, mode }
 let calRun = null;          // laufende Kalibrierung
@@ -67,12 +66,11 @@ function begin() {
   setInterval(tick, 100);
   keepAwake();
 }
-// Aufruf aus der Android-App: Mittelwert über 40 ms, Drehwinkel, Sensorauflösung (m/s²)
-window.nativeLevel = (x, y, z, yaw, resolution) => {
+// Aufruf aus der Android-App: Mittelwert über 40 ms, Sensorauflösung (m/s²)
+window.nativeLevel = (x, y, z, resolution) => {
   if (!startedAt) return;
   lastOri = null;
   onMotion({ accelerationIncludingGravity: { x, y, z } }, resolution > 0.02);
-  lastYaw = yaw;
 };
 function fail(msg) { $('startError').textContent = msg; $('startError').classList.remove('hidden'); }
 
@@ -93,7 +91,6 @@ function onMotion(e, tooCoarse = false) {
 function onOrientation(e) {
   if (e.beta == null || e.gamma == null) return;
   lastOri = tiltFromOrientation(e.beta, e.gamma);
-  lastYaw = e.alpha;
 }
 function setMode(m) {
   mode = m;
@@ -104,7 +101,7 @@ function setMode(m) {
   if ($('tol').selectedOptions[0].disabled) $('tol').value = '0.1';
   try { cal = JSON.parse(localStorage.getItem(KEY_CAL)); } catch { cal = null; }
   if (!cal || cal.mode !== m || !Number.isFinite(cal.x) || !Number.isFinite(cal.y)) cal = null;
-  $('calBtn').disabled = $('refBtn').disabled = false;
+  $('calBtn').disabled = false;
   showCal();
 }
 
@@ -126,7 +123,7 @@ function tick() {
   } else if (now - lastEvent > 1500) {
     filter.reset(); live = null; stopAllSteady();
     status('Sensor liefert keine Werte.', 'bad');
-    if (calRun) calAbort('Sensor ausgefallen – bitte neu starten.');
+    if (calRun) calEnd('Sensor ausgefallen – bitte neu starten.');
     return;
   }
   const s = filter.stats();
@@ -144,8 +141,8 @@ function tick() {
   live = { ok: (axis === 'y' || okX) && (axis === 'x' || okY) };
   const fast = filter.recent(500);
   if (fast.n < 6) fast.ex = fast.ey = Infinity; // zu wenig Werte → noch kein Urteil
-  axisSound('x', axis !== 'y', fast.x - s.x + x, fast.ex, x, settled, okX, now);
-  axisSound('y', axis !== 'x', fast.y - s.y + y, fast.ey, y, settled, okY, now);
+  axisSound('x', axis !== 'y', fast.x - s.x + x, fast.ex, x, settled, okX, live.ok, now);
+  axisSound('y', axis !== 'x', fast.y - s.y + y, fast.ey, y, settled, okY, live.ok, now);
 
   const d = mode === 'fine' ? 2 : 1, dm = mode === 'fine' ? 1 : 0;
   for (const [k, v, hi, lo] of [['x', x, 'rechts hoch', 'links hoch'], ['y', y, 'oben hoch', 'unten hoch']]) {
@@ -187,166 +184,146 @@ function status(t, cls) {
   el.className = 'lv-status ' + cls;
 }
 
-/* ===================== Kalibrierung (Umschlag 180°) ===================== */
+/* ===================== Kalibrierung auf der 0-Platte ===================== */
 function showCal() {
   $('calInfo').textContent = cal
-    ? (cal.ref ? 'Kalibriert mit Maschinenwasserwaage am ' : 'Kalibriert am ') + new Date(cal.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+    ? 'Kalibriert am ' + new Date(cal.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
     : 'Noch nicht kalibriert.';
 }
-const calText = (t) => { $('calText').textContent = t; };
-function calOpen(step, button) {
-  calRun = { step };
+$('calBtn').onclick = () => {
+  calRun = { from: performance.now() + 2500, armed: false, beat: 0 }; // Nachschwingen vom Antippen abwarten
   stopAllSteady();
   $('calPanel').classList.remove('hidden');
-  $('calStart').classList.add('hidden');
-  $('calNext').classList.remove('hidden');
-  $('calNext').textContent = button;
+  $('calBtn').classList.add('hidden');
   $('calResult').textContent = '';
   $('calBar').value = 0;
-  status('Kalibrierung', '');
-}
-$('refBtn').onclick = () => openRef((divs) => {
-  calOpen('readyRef', 'Handy-Messung starten');
-  calRun.ref = { x: divsToDeg(divs.x), y: divsToDeg(divs.y) };
-  calText('Wasserwaage wegnehmen. Handy an dieselbe Stelle legen, oberes Ende dorthin, wo bei der Wasserwaage „oben“ war. Dann starten und loslassen.');
-});
-$('calBtn').onclick = () => {
-  calOpen('ready1', 'Messung 1 starten');
-  calText('Handy flach auf eine saubere, stabile Fläche legen und an einen Anschlag schieben. Dann starten und loslassen.');
+  status('Kalibriere … loslassen, nicht berühren.', '');
 };
-$('calNext').onclick = () => {
-  calRun.step = { ready1: 'run1', ready2: 'run2', readyRef: 'runRef' }[calRun.step];
-  calRun.from = performance.now() + 2000; // Nachschwingen vom Antippen abwarten
-  calRun.armed = false;
-  $('calNext').classList.add('hidden');
-  calText('Messe … Handy nicht berühren.');
-};
-$('calCancel').onclick = () => calAbort('');
-function calAbort(msg) {
+$('calCancel').onclick = () => calEnd('');
+function calEnd(msg) {
   calRun = null;
   filter.reset();
   $('calPanel').classList.add('hidden');
-  $('calStart').classList.remove('hidden');
+  $('calBtn').classList.remove('hidden');
   $('calResult').textContent = msg;
 }
-function saveCal(c) {
-  cal = { ...c, at: Date.now(), mode };
-  try { localStorage.setItem(KEY_CAL, JSON.stringify(cal)); } catch { /* gilt dann nur bis zum Schließen */ }
-}
 function calTick(now, s) {
-  if (!calRun.step.startsWith('run') || now < calRun.from) return;
+  if (now < calRun.from) return;
   if (!calRun.armed) { calRun.armed = true; filter.reset(); return; }
   const need = mode === 'fine' ? 9800 : 1900;
   const done = Math.min(1, s.spanMs / need);
-  if (done < $('calBar').value - 0.05) tone(VOICE.signal, 250, 180); // Bewegung: Messung beginnt neu
+  if (done < $('calBar').value - 0.05) SOUNDS.bad(); // Bewegung: Messung beginnt neu
+  else if (now - calRun.beat >= 1000) { calRun.beat = now; SOUNDS.count(); }
   $('calBar').value = done;
   if (s.spanMs < need) return;
-  const m = { x: s.x, y: s.y, noise: s.noise, alpha: lastYaw };
-  if (Math.max(Math.abs(m.x), Math.abs(m.y)) > 10) { chime(false); return calAbort('Abgebrochen: Handy lag nicht flach.'); }
-  if (mode === 'fine' && m.noise > 0.01) return; // zu unruhig → weiter messen
-  if (calRun.step === 'runRef') {
-    const t = calRun.ref;
-    saveCal({ x: m.x - t.x, y: m.y - t.y, ref: true });
-    calAbort(`Kalibriert. Maschinenwasserwaage: links/rechts ${fmt(toMmPerM(t.x), 3)} mm/m, oben/unten ${fmt(toMmPerM(t.y), 3)} mm/m.`);
-    showCal();
-    chime(true);
-    return;
-  }
-  if (calRun.step === 'run1') {
-    calRun.first = m; calRun.step = 'ready2';
-    $('calBar').value = 0;
-    $('calNext').textContent = 'Messung 2 starten';
-    $('calNext').classList.remove('hidden');
-    calText('Jetzt das Handy auf der Fläche um 180° drehen und an denselben Anschlag, dieselbe Stelle legen. Dann starten.');
-    chime(true);
-    return;
-  }
-  if (isHalfTurn(calRun.first.alpha, m.alpha) === false) {
-    chime(false);
-    return calAbort('Abgebrochen: Handy wurde nicht um 180° gedreht. Bitte neu kalibrieren.');
-  }
-  const r = reversal(calRun.first, m);
-  saveCal(r.offset);
-  const d = mode === 'fine' ? 2 : 1;
-  const tilted = Math.max(Math.abs(r.surface.x), Math.abs(r.surface.y)) > 1;
-  calAbort(`Kalibriert. Fläche: links/rechts ${fmt(r.surface.x, d)}°, oben/unten ${fmt(r.surface.y, d)}°.` +
-    (tilted ? ' Die Fläche ist über 1° schief – auf einer ebeneren Fläche wird die Kalibrierung genauer.' : ''));
+  if (Math.max(Math.abs(s.x), Math.abs(s.y)) > 10) { SOUNDS.bad(); return calEnd('Abgebrochen: Handy lag nicht flach.'); }
+  if (mode === 'fine' && s.noise > 0.01) return; // zu unruhig → weiter messen
+  cal = { x: s.x, y: s.y, at: Date.now(), mode };
+  try { localStorage.setItem(KEY_CAL, JSON.stringify(cal)); } catch { /* gilt dann nur bis zum Schließen */ }
+  calEnd('Kalibriert: X und Y stehen auf 0.');
   showCal();
-  chime(true);
+  SOUNDS.done();
 }
 
 /* ===================== Ton ===================== */
-// Jede Achse hat ihre eigene Stimme: Links/Rechts tief und einfach („tock“),
-// Oben/Unten hell und doppelt („pi-pi“). Näher an der Waage = höher.
+// Ausrichten ohne hinzusehen. Man hört:
+//   welche Achse   – X tief und weich, Y hell
+//   welche Seite   – Ton steigt: rechts bzw. oben hoch; Ton fällt: links bzw. unten hoch
+//   wie nah        – Takt wie beim Einparken: je näher, desto schneller
+//   wann es passt  – Achse fertig: Doppelton, dann leiser Puls; alles eben: Dauerklang
 const VOICE = {
-  x: { type: 'triangle', low: 330, high: 620, gain: 0.5, hits: 1, ms: 90 },
-  y: { type: 'square', low: 1250, high: 2100, gain: 0.14, hits: 2, ms: 35 },
-  signal: { type: 'sine', gain: 0.35 }
+  x: { type: 'triangle', low: 420, high: 700, ok: 660, gain: 0.5 },
+  y: { type: 'square', low: 1400, high: 2200, ok: 990, gain: 0.13 }
 };
 const voices = {
-  x: { steady: null, fastRef: null, slowRef: null, last: 0, ticks: 0 },
-  y: { steady: null, fastRef: null, slowRef: null, last: 0, ticks: 0 }
+  x: { steady: null, fastRef: null, slowRef: null, until: 0, last: 0, ticks: 0, ok: false },
+  y: { steady: null, fastRef: null, slowRef: null, until: 0, last: 0, ticks: 0, ok: false }
 };
-function tone(voice, freq, ms, delay = 0) {
+function tone({ type = 'sine', gain = 0.35, from, to = from, ms, delay = 0 }) {
   if (!sound || !audio || document.hidden) return;
-  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay;
-  o.type = voice.type; o.frequency.value = freq;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay, end = t + ms / 1000;
+  o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, end);
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(voice.gain, t + 0.005);
-  g.gain.setValueAtTime(voice.gain, t + ms / 1000 - 0.01);
-  g.gain.linearRampToValueAtTime(0, t + ms / 1000);
+  g.gain.linearRampToValueAtTime(gain, t + 0.006);
+  g.gain.setValueAtTime(gain, end - 0.02);
+  g.gain.linearRampToValueAtTime(0, end);
   o.connect(g).connect(audio.destination);
-  o.start(t); o.stop(t + ms / 1000 + 0.02);
+  o.start(t); o.stop(end + 0.02);
 }
-function moveSound(k, dev) {
-  const v = VOICE[k];
-  const near = 1 - Math.min(1, Math.max(0, Math.log10(Math.max(dev, 0.01) / 0.01) / 2.7)); // 5° … 0,01°
-  for (let i = 0; i < v.hits; i++) tone(v, v.low + (v.high - v.low) * near, v.ms, i * 0.06);
-}
-function chime(good) { tone(VOICE.signal, good ? 880 : 300, 140); tone(VOICE.signal, good ? 1320 : 220, 220, 0.17); }
+const SOUNDS = {
+  move(k, dev, delay = 0) {
+    const { type, gain, low, high } = VOICE[k];
+    tone({ type, gain, from: dev > 0 ? low : high, to: dev > 0 ? high : low, ms: 80, delay });
+  },
+  ok(k) { const f = VOICE[k].ok; tone({ from: f, ms: 90 }); tone({ from: f * 1.5, ms: 160, delay: 0.11 }); },
+  pulse(k) { tone({ from: VOICE[k].ok, ms: 60, gain: 0.15 }); },
+  lost(k) { const f = VOICE[k].ok; tone({ from: f, to: f / 2, ms: 260 }); },
+  count() { tone({ from: 880, ms: 35, gain: 0.15 }); },
+  bad() { tone({ type: 'sawtooth', from: 260, to: 180, ms: 300, gain: 0.25 }); },
+  done() { [660, 880, 1320].forEach((f, i) => tone({ from: f, ms: i === 2 ? 350 : 110, delay: i * 0.13 })); }
+};
+let lastTick = 0;
 
-// Geräusch, sobald sich die Blase auf dieser Achse bewegt; in Toleranz Dauerton.
-function axisSound(k, active, fast, err, slow, settled, ok, now) {
+// slow = ruhiger Mittelwert, fast = letzte halbe Sekunde, err = deren Rauschen
+function axisSound(k, active, fast, err, slow, settled, ok, allOk, now) {
   const a = voices[k];
-  if (active && ok && sound && !document.hidden) startSteady(k); else stopSteady(k);
   if (a.fastRef == null && err < Infinity) a.fastRef = fast;
   // Schwelle über dem Sensorrauschen, sonst piept es auch in Ruhe
   let moved = a.fastRef != null && Math.abs(fast - a.fastRef) >= Math.max(mode === 'fine' ? 0.06 : 0.15, 5 * err);
-  if (moved) a.slowRef = null;
+  if (moved) { a.slowRef = null; a.fastRef = fast; }
   else if (settled) {
     // Kleinste Verstellungen gehen im Rauschen unter und zeigen sich erst im Mittelwert
     a.fastRef = slow;
     if (a.slowRef == null) a.slowRef = slow;
     else if (mode === 'fine' && Math.abs(slow - a.slowRef) >= 0.02) { moved = true; a.slowRef = slow; }
   }
-  if (moved && now - a.last >= 160) {
-    a.fastRef = fast; a.last = now;
-    if (active) { moveSound(k, Math.abs(fast)); a.ticks++; }
+  if (moved) a.until = now + 500;
+  const moving = now < a.until;
+
+  if (active && allOk && sound && !document.hidden) startSteady(k); else stopSteady(k);
+  if (active) {
+    if (ok && !a.ok) { SOUNDS.ok(k); a.ok = true; a.last = now; }
+    else if (!ok && settled && a.ok) { SOUNDS.lost(k); a.ok = false; a.last = now; }
+    else if (ok && !allOk && now - a.last >= 1500) { SOUNDS.pulse(k); a.last = now; }
+    else if (moving && !ok) {
+      a.ok = false;
+      const far = Math.min(1, Math.max(0, Math.log10(Math.max(Math.abs(fast), 0.01) / 0.01) / 2.7)); // 0,01° … 5°
+      // X und Y nie gleichzeitig, sonst sind sie nicht zu unterscheiden
+      if (now - a.last >= 100 + 450 * far && now - lastTick >= 90) {
+        SOUNDS.move(k, fast);
+        a.last = lastTick = now; a.ticks++;
+      }
+    }
   }
   const el = $(k + 'Box');
-  el.dataset.ton = !active || !sound ? 'aus' : a.steady ? 'dauer' : now - a.last < 400 && a.ticks ? 'bewegt' : 'still';
+  el.dataset.ton = !active || !sound ? 'aus' : a.steady ? 'dauer' : ok ? 'puls' : moving ? 'bewegt' : 'still';
   el.dataset.ticks = a.ticks;
 }
 function startSteady(k) {
   const a = voices[k];
   if (a.steady || !audio) return;
   const o = audio.createOscillator(), g = audio.createGain();
-  o.type = VOICE[k].type; o.frequency.value = VOICE[k].high;
-  g.gain.value = 0;
-  g.gain.linearRampToValueAtTime(VOICE[k].gain * 0.5, audio.currentTime + 0.03);
+  o.frequency.value = VOICE[k].ok; // X + Y zusammen ergeben eine Quinte
+  g.gain.setValueAtTime(0, audio.currentTime + 0.3); // erst den Doppelton ausklingen lassen
+  g.gain.linearRampToValueAtTime(0.16, audio.currentTime + 0.5);
   o.connect(g).connect(audio.destination); o.start();
   a.steady = { o, g };
 }
 function stopSteady(k) {
   const a = voices[k];
   if (!a.steady) return;
+  a.steady.g.gain.cancelScheduledValues(audio.currentTime);
   a.steady.g.gain.setTargetAtTime(0, audio.currentTime, 0.01);
   a.steady.o.stop(audio.currentTime + 0.08);
   a.steady = null;
 }
 function stopAllSteady() { stopSteady('x'); stopSteady('y'); }
-$('xHear').onclick = () => { moveSound('x', 1); };
-$('yHear').onclick = () => { moveSound('y', 1); };
+for (const k of ['x', 'y']) {
+  $(k + 'Hear').onclick = () => { for (let i = 0; i < 3; i++) { SOUNDS.move(k, 1, i * 0.25); SOUNDS.move(k, -1, 1.1 + i * 0.25); } };
+}
+$('okHear').onclick = () => { SOUNDS.ok('x'); for (const k of ['x', 'y']) tone({ from: VOICE[k].ok, ms: 1500, gain: 0.16, delay: 0.3 }); };
 showSound();
 
 /* ===================== Display anlassen ===================== */

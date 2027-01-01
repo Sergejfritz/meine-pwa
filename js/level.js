@@ -22,31 +22,9 @@ export function isCoarse(values) {
   return values.every((v) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-3);
 }
 
-// Umschlagmessung: gleiche Stelle, Gerät um 180° gedreht. Der Gerätefehler
-// bleibt gleich, die Neigung der Fläche wechselt das Vorzeichen.
-export function reversal(a, b) {
-  return {
-    offset: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-    surface: { x: (b.x - a.x) / 2, y: (b.y - a.y) / 2 } // in der jetzigen (gedrehten) Lage
-  };
-}
-
-// RÖCKLE-Libelle: 1 Strich = 0,02 mm/m; rund 17 Striche zwischen den beiden
-// Punktstrichen (aus Foto bestimmt); Skala reicht 6 Striche nach außen.
-export const REF = { mmPerM: 0.02, span: 17, max: 6 };
-// Verschiebung der Blasenmitte in Strichen – unabhängig von der Blasenlänge,
-// die sich mit der Temperatur ändert. Plus = zur B-Seite.
-export function bubbleShift({ dotA, dotB, bubA, bubB }) {
-  return ((bubA + bubB) - (dotA + dotB)) / 2 / ((dotB - dotA) / REF.span);
-}
-export const divsToDeg = (n) => Math.atan((n * REF.mmPerM) / 1000) * DEG;
-
-// true/false, null = Drehung nicht messbar
-export function isHalfTurn(a, b) {
-  if (a == null || b == null) return null;
-  const d = Math.abs(((b - a) % 360 + 540) % 360 - 180);
-  return d > 155;
-}
+// Strichbild wie RÖCKLE-Libelle: rund 17 Striche zwischen den beiden
+// Punktstrichen, Skala reicht 6 Striche nach außen.
+export const REF = { span: 17, max: 6 };
 
 export const toMmPerM = (deg) => Math.tan(deg / DEG) * 1000;
 
