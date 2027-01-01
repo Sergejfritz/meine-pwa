@@ -40,6 +40,13 @@ und per **WhatsApp / Teilen** weitergeben – **auch offline**.
   stärkere 3B – manuell umschaltbar. Voraussetzung: WebGPU (Handy: aktuelles
   Chrome/Android bzw. Safari ab iOS 18; PC: Chrome/Edge). Der erste Modell-
   Download wird danach gecacht.
+- 📐 **Maschinenwasserwaage** (`wasserwage.html`) – zwei Achsen in Grad und mm/m,
+  Ausrichten nach Gehör (Dauerschleife X X – Y – Pause, höher = näher an der Mitte),
+  Kalibrierung auf einer 0-Platte.
+  Anzeige in 0,01° nur, wenn der Browser ungerundete Sensorwerte liefert
+  (iPhone/Safari). Chrome/Android rundet auf 0,1°; die App erkennt das und
+  zeigt es an. Für 0,01° auf Android gibt es eine eigene App (`android/build.sh`),
+  die den Sensor direkt ausliest. Kein Ersatz für eine geprüfte Maschinenwasserwaage (0,02 mm/m).
 - ⚡ **Komfort** – Auto-Vervollständigung früherer Eingaben, Spracheingabe für
   Bemerkungen, Hell-/Dunkelmodus, Entwurf-Wiederherstellung gegen Datenverlust.
 
@@ -63,6 +70,10 @@ js/store.js         localStorage: Einstellungen, Vorschläge, Entwurf
 js/chat.js          KI-Assistent: Chat-Fenster, Schnellaktionen auf die Bemerkung
 js/aiengine.js      Lokales Sprachmodell (WebLLM/WebGPU, on-demand vom CDN)
 js/aimemory.js      Gedächtnis des Assistenten (IndexedDB, „merke dir …“)
+js/level.js         Wasserwaage: Messtechnik (Neigung, Filter)
+js/vial.js          Wasserwaage: Zeichnung der Libelle
+js/levelui.js       Wasserwaage: Sensoren, Anzeige, Ton, Kalibrierung
+android/            Wasserwaage als Android-App (WebView + direkter Sensorzugriff)
 sw.js               Service Worker (Offline-Cache; OCR-Dateien lazy gecacht)
 manifest.json       PWA-Manifest (installierbar)
 vendor/jspdf…       jsPDF (lokal gehostet, offline)

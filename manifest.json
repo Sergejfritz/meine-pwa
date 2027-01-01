@@ -30,6 +30,12 @@
       "short_name": "Mitschrift",
       "description": "Echtzeit-Transkription starten",
       "url": "./index.html?record=1"
+    },
+    {
+      "name": "Maschinenwasserwaage",
+      "short_name": "Wasserwaage",
+      "description": "Maschine mit Ton ausrichten",
+      "url": "./wasserwage.html"
     }
   ],
   "prefer_related_applications": false

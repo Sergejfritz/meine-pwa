@@ -1,0 +1,103 @@
+package de.sfritz.wasserwage;
+
+import android.app.Activity;
+import android.content.Context;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.media.AudioManager;
+import android.os.Bundle;
+import android.view.WindowManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.Locale;
+
+/** Zeigt wasserwage.html aus den Assets und reicht ungerundete Sensorwerte hinein. */
+public class MainActivity extends Activity implements SensorEventListener {
+    private static final String ORIGIN = "https://wasserwage.invalid/";
+
+    private WebView web;
+    private SensorManager sensors;
+    private Sensor accel;
+    private boolean ready;
+    private double sx, sy, sz;
+    private int n;
+    private long batchStart;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+
+        sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        // Unkalibriert bevorzugt: Android verschiebt sonst im Betrieb selbst den
+        // Nullpunkt und macht die Kalibrierung ungültig.
+        accel = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED);
+        if (accel == null) accel = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+
+        web = new WebView(this);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return asset(r.getUrl().toString());
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return !r.getUrl().toString().startsWith(ORIGIN);
+            }
+            @Override public void onPageFinished(WebView v, String url) { ready = true; }
+        });
+        setContentView(web);
+        web.loadUrl(ORIGIN + "wasserwage.html?native=1");
+    }
+
+    /** Alles kommt aus den Assets, nie aus dem Netz. */
+    private WebResourceResponse asset(String url) {
+        String path = url.startsWith(ORIGIN) ? url.substring(ORIGIN.length()).split("[?#]")[0] : "";
+        String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript"
+                : path.endsWith(".css") ? "text/css" : path.endsWith(".png") ? "image/png" : "application/json";
+        try {
+            return new WebResourceResponse(type, path.endsWith(".png") ? null : "utf-8", getAssets().open(path));
+        } catch (IOException e) {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null,
+                    new ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        web.onResume();
+        n = 0; sx = sy = sz = 0;
+        if (accel != null) sensors.registerListener(this, accel, 5000);
+    }
+
+    @Override protected void onPause() {
+        sensors.unregisterListener(this);
+        web.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @Override public void onSensorChanged(SensorEvent e) {
+        if (n == 0) batchStart = e.timestamp;
+        sx += e.values[0]; sy += e.values[1]; sz += e.values[2]; n++;
+        if (e.timestamp - batchStart < 35_000_000L) return;
+        if (ready) {
+            web.evaluateJavascript(String.format(Locale.US, "window.nativeLevel&&nativeLevel(%.7f,%.7f,%.7f,%.6f)",
+                    sx / n, sy / n, sz / n, accel.getResolution()), null);
+        }
+        n = 0; sx = sy = sz = 0;
+    }
+
+    @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
+}
