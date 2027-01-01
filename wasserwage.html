@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#833a21">
+  <title>Maschinenwasserwaage · TechDoku</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="css/styles.css">
+  <style>
+    main { max-width: 520px; }
+    .app-header a { text-decoration: none; }
+    .lv-vialbox { container-type: inline-size; width: min(100%, 46dvh); margin: 0 auto 14px; }
+    .lv-vial {
+      position: relative; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+      background: var(--surface-2); border: 3px solid var(--border);
+    }
+    .lv-vial::before, .lv-vial::after { content: ''; position: absolute; background: var(--border); }
+    .lv-vial::before { left: 50%; top: 0; bottom: 0; width: 1px; }
+    .lv-vial::after { top: 50%; left: 0; right: 0; height: 1px; }
+    .lv-ring {
+      position: absolute; left: 50%; top: 50%; width: 20cqw; height: 20cqw;
+      transform: translate(-50%, -50%); border: 2px solid var(--text-muted); border-radius: 50%; z-index: 1;
+    }
+    .lv-bubble {
+      position: absolute; left: 50%; top: 50%; width: 15cqw; height: 15cqw;
+      transform: translate(-50%, -50%); border-radius: 50%; background: var(--accent); z-index: 2;
+    }
+    .lv-vial.ok { border-color: var(--ok); }
+    .lv-vial.ok .lv-bubble { background: var(--ok); }
+    .lv-status { text-align: center; font-size: 18px; font-weight: 700; min-height: 1.5em; }
+    .lv-status.ok { color: var(--ok); }
+    .lv-status.bad { color: var(--danger); }
+    .lv-noise { text-align: center; color: var(--text-muted); font-size: 13px; margin-bottom: 12px; }
+    .lv-vals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center; }
+    .lv-vals small { display: block; color: var(--text-muted); font-size: 13px; }
+    .lv-vals strong { display: block; font-size: 38px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .lv-vals span { display: block; font-variant-numeric: tabular-nums; }
+    .lv-opts { display: grid; gap: 10px; }
+    .lv-opts label { font-size: 13px; color: var(--text-muted); }
+    .lv-opts select {
+      display: block; width: 100%; margin-top: 4px; padding: 11px; font: inherit; font-size: 16px;
+      color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    }
+    .lv-text { margin-bottom: 12px; }
+    .lv-text:empty { display: none; }
+    progress { width: 100%; height: 10px; accent-color: var(--accent); margin-bottom: 12px; }
+    ol { padding-left: 20px; margin-bottom: 14px; }
+    ol li { margin-bottom: 6px; }
+    .card .btn + .btn { margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <a class="icon-btn" href="index.html" aria-label="Zurück zur Dokumentation">←</a>
+    <div class="brand"><div class="brand-text"><h1>Maschinenwasserwaage</h1></div></div>
+    <button class="icon-btn" id="soundBtn" type="button" aria-label="Ton">🔊</button>
+  </header>
+
+  <main>
+    <div class="card" id="startCard">
+      <ol>
+        <li>Handy flach mit dem Display nach oben auflegen.</li>
+        <li>Auf der Maschine kalibrieren: messen, um 180° drehen, nochmal messen.</li>
+        <li>Ausrichten: Das Piepen wird schneller, in Toleranz kommt ein Dauerton.</li>
+      </ol>
+      <p class="lv-text">Kein Ton? Am iPhone den Stummschalter ausschalten und die Lautstärke hochdrehen.</p>
+      <div class="error-box hidden" id="startError" role="alert"></div>
+      <button class="btn btn-primary" id="startBtn" type="button">Wasserwaage starten</button>
+    </div>
+
+    <div id="levelView" class="hidden">
+      <div class="error-box hidden" id="coarseWarn" role="alert">
+        Dieser Browser rundet den Sensor auf 0,1°. Genauer als 0,1° (ca. 1,7 mm/m) geht hier nicht.
+      </div>
+
+      <div class="card">
+        <div class="lv-vialbox"><div class="lv-vial" id="vial" aria-hidden="true"><div class="lv-ring"></div><div class="lv-bubble" id="bubble"></div></div></div>
+        <div class="lv-status" id="status" role="status">Sensor wird geprüft …</div>
+        <div class="lv-noise" id="noise"></div>
+        <div class="lv-vals">
+          <div><small>Links / Rechts</small><strong id="xDeg">–</strong><span id="xMm">–</span><small id="xDir"></small></div>
+          <div><small>Oben / Unten</small><strong id="yDeg">–</strong><span id="yMm">–</span><small id="yDir"></small></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <p class="lv-text" id="calResult" role="status"></p>
+        <p class="lv-text" id="calInfo"></p>
+        <button class="btn btn-primary" id="calBtn" type="button" disabled>Kalibrieren</button>
+        <div id="calPanel" class="hidden">
+          <p class="lv-text" id="calText" role="status"></p>
+          <progress id="calBar" max="1" value="0" aria-label="Messfortschritt"></progress>
+          <button class="btn btn-primary" id="calNext" type="button">Messung 1 starten</button>
+          <button class="btn btn-ghost" id="calCancel" type="button">Abbrechen</button>
+        </div>
+      </div>
+
+      <div class="card lv-opts">
+        <label>Toleranz
+          <select id="tol">
+            <option value="0.01">0,01° (0,17 mm/m)</option>
+            <option value="0.02">0,02° (0,35 mm/m)</option>
+            <option value="0.05">0,05° (0,9 mm/m)</option>
+            <option value="0.1">0,1° (1,7 mm/m)</option>
+            <option value="0.2">0,2° (3,5 mm/m)</option>
+          </select>
+        </label>
+        <label>Ton für
+          <select id="axis">
+            <option value="xy">beide Achsen</option>
+            <option value="x">Links / Rechts</option>
+            <option value="y">Oben / Unten</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="js/levelui.js"></script>
+</body>
+</html>

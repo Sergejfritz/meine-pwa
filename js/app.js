@@ -206,6 +206,12 @@ function applyTheme(t) {
   document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#0b1220' : '#005288';
 }
 
+/* ===================== Wasserwaage ===================== */
+// Der Entwurf sichert nur Text – Fotos/Unterschrift gingen beim Wechsel verloren.
+$('levelLink').addEventListener('click', (e) => {
+  if ((images.length || signature) && !confirm('Fotos und Unterschrift gehen beim Wechsel verloren. Trotzdem öffnen?')) e.preventDefault();
+});
+
 /* ===================== Auftragstyp ===================== */
 function initType() {
   document.querySelectorAll('input[name=auftragstyp]').forEach((r) => {
