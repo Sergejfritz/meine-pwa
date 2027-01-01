@@ -50,12 +50,15 @@
     progress { width: 100%; height: 10px; accent-color: var(--accent); margin-bottom: 12px; }
     ol { padding-left: 20px; margin-bottom: 14px; }
     ol li { margin-bottom: 6px; }
-    .card .btn + .btn { margin-top: 10px; }
+    .card > div .btn + .btn { margin-top: 10px; }
+    .lv-vals > div { border-radius: var(--radius-sm); padding: 6px 2px; }
+    .lv-vals > [data-ton=bewegt] { background: var(--accent-soft); }
+    .lv-vals > [data-ton=dauer] strong { color: var(--ok); }
   </style>
 </head>
 <body>
   <header class="app-header">
-    <a class="icon-btn" href="index.html" aria-label="Zurück zur Dokumentation">←</a>
+    <a class="icon-btn" id="backLink" href="index.html" aria-label="Zurück zur Dokumentation">←</a>
     <div class="brand"><div class="brand-text"><h1>Maschinenwasserwaage</h1></div></div>
     <button class="icon-btn" id="soundBtn" type="button" aria-label="Ton">🔊</button>
   </header>
@@ -65,9 +68,9 @@
       <ol>
         <li>Handy flach mit dem Display nach oben auflegen.</li>
         <li>Auf der Maschine kalibrieren: messen, um 180° drehen, nochmal messen.</li>
-        <li>Ausrichten: Das Piepen wird schneller, in Toleranz kommt ein Dauerton.</li>
+        <li>Ausrichten: Bewegt sich die Blase, hörst du sie. Links/Rechts klingt tief, Oben/Unten hell und doppelt. Höher heißt näher an eben, Dauerton heißt in Toleranz.</li>
       </ol>
-      <p class="lv-text">Kein Ton? Am iPhone den Stummschalter ausschalten und die Lautstärke hochdrehen.</p>
+      <p class="lv-text">Kein Ton? Medienlautstärke hochdrehen, am iPhone den Stummschalter ausschalten.</p>
       <div class="error-box hidden" id="startError" role="alert"></div>
       <button class="btn btn-primary" id="startBtn" type="button">Wasserwaage starten</button>
     </div>
@@ -82,8 +85,8 @@
         <div class="lv-status" id="status" role="status">Sensor wird geprüft …</div>
         <div class="lv-noise" id="noise"></div>
         <div class="lv-vals">
-          <div><small>Links / Rechts</small><strong id="xDeg">–</strong><span id="xMm">–</span><small id="xDir"></small></div>
-          <div><small>Oben / Unten</small><strong id="yDeg">–</strong><span id="yMm">–</span><small id="yDir"></small></div>
+          <div id="xBox"><small>Links / Rechts</small><strong id="xDeg">–</strong><span id="xMm">–</span><small id="xDir"></small></div>
+          <div id="yBox"><small>Oben / Unten</small><strong id="yDeg">–</strong><span id="yMm">–</span><small id="yDir"></small></div>
         </div>
       </div>
 
@@ -116,6 +119,8 @@
             <option value="y">Oben / Unten</option>
           </select>
         </label>
+        <button class="btn btn-ghost" id="xHear" type="button">Ton Links / Rechts anhören</button>
+        <button class="btn btn-ghost" id="yHear" type="button">Ton Oben / Unten anhören</button>
       </div>
     </div>
   </main>

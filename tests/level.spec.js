@@ -45,12 +45,13 @@ for (const sign of [1, -1]) {
     // Handy liegt gedreht → Vorzeichen in Gerätesicht umgekehrt
     expect(Math.abs(await num(page, '#xDeg') + 0.13)).toBeLessThan(0.0101);
     expect(Math.abs(await num(page, '#yDeg') - 0.07)).toBeLessThan(0.0101);
-    await expect(page.locator('#levelView')).toHaveAttribute('data-tone', 'piep');
+    await expect(page.locator('#xBox')).toHaveAttribute('data-ton', 'still');
 
     await page.evaluate(() => { __s.x = 0; __s.y = 0; });
     await page.clock.runFor(14000);
     await expect(page.locator('#status')).toHaveText('In Toleranz');
-    await expect(page.locator('#levelView')).toHaveAttribute('data-tone', 'dauer');
+    await expect(page.locator('#xBox')).toHaveAttribute('data-ton', 'dauer');
+    await expect(page.locator('#yBox')).toHaveAttribute('data-ton', 'dauer');
   });
 }
 
@@ -81,4 +82,34 @@ test('Link aus der Dokumentation öffnet die Wasserwaage', async ({ page }) => {
   await page.goto('/');
   await page.click('#levelLink');
   await expect(page.locator('h1')).toHaveText('Maschinenwasserwaage');
+});
+
+test('Bewegung klingt nur auf der bewegten Achse, Ruhe ist still', async ({ page }) => {
+  await open(page);
+  const ticks = (k) => page.getAttribute(`#${k}Box`, 'data-ticks').then(Number);
+  await page.clock.runFor(12000);
+  expect(await ticks('x')).toBe(0);
+  expect(await ticks('y')).toBe(0);
+  for (let i = 0; i < 10; i++) { await page.evaluate(() => { __s.x += 0.1; }); await page.clock.runFor(200); }
+  expect(await ticks('x')).toBeGreaterThan(3);
+  expect(await ticks('y')).toBe(0);
+  await page.clock.runFor(3000);
+  const x = await ticks('x');
+  for (let i = 0; i < 10; i++) { await page.evaluate(() => { __s.y += 0.1; }); await page.clock.runFor(200); }
+  expect(await ticks('y')).toBeGreaterThan(3);
+  expect(await ticks('x')).toBe(x);
+});
+
+test('Android-App: direkte Sensorwerte ergeben 0,01°-Anzeige', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/wasserwage.html?native=1');
+  await expect(page.locator('#backLink')).toBeHidden();
+  await page.evaluate(() => {
+    let i = 0;
+    setInterval(() => nativeLevel(9.81 * Math.sin(0.25 * Math.PI / 180) + 0.002 * Math.sin(i++ * 1.7), 0.001, 9.8099, 0, 0.0024), 40);
+  });
+  await page.click('#startBtn');
+  await page.clock.runFor(8000);
+  await expect(page.locator('#xDeg')).toHaveText('0,25°');
+  await expect(page.locator('#coarseWarn')).toBeHidden();
 });

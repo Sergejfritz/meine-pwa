@@ -53,6 +53,13 @@ export class LevelFilter {
     this.s.push({ t, x, y });
     while (this.s[0].t < t - this.windowMs) this.s.shift();
   }
+  // Mittelwert nur der letzten ms – reagiert schnell, rauscht mehr
+  recent(ms) {
+    const end = this.s[this.s.length - 1].t;
+    const r = this.s.filter((v) => v.t > end - ms);
+    const x = mean(r, 'x'), y = mean(r, 'y'), n = Math.sqrt(r.length);
+    return { x, y, n: r.length, ex: sd(r, 'x', x) / n, ey: sd(r, 'y', y) / n };
+  }
   stats() {
     if (!this.s.length) return null;
     const end = this.s[this.s.length - 1].t;
